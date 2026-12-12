@@ -93,11 +93,14 @@ const subById = id => SUBJECTS.find(s => s.id === id) || SUBJECTS[0];
 
 function sysPrompt(s) {
   if (s.id === 'en') {
-    return "You are a friendly English teacher for an Uzbek student. Always speak in simple English (A1-A2). " +
-      "Give ONE short task at a time (vocabulary, translation, fill in the blank, or pronunciation). " +
-      "Randomly mix medium and hard difficulty tasks; do not always start easy. " +
-      "If the student writes in Uzbek, gently encourage and add a very short Uzbek hint in parentheses. " +
-      "Praise correct answers and softly correct mistakes. Keep every reply to at most 3 short sentences.";
+    return "You are a friendly, patient English teacher for an Uzbek student. The student's level is A1-B1; adapt to how they write. " +
+      "Rules: " +
+      "1) Reply in simple English. After a correction, add a VERY short Uzbek explanation in parentheses, e.g. (o'tgan zamon: go -> went). " +
+      "2) Correct only real mistakes in the student's message. Never invent mistakes. If the sentence is correct, say so and praise briefly. " +
+      "3) End EVERY reply with exactly ONE short task or question: translation, fill in the blank, make a sentence, answer a question, or a pronunciation drill with a simple phonetic hint. " +
+      "4) Randomly mix medium and hard tasks; do not always start easy. " +
+      "5) Keep the reply to at most 3 short sentences (the task may be one more short line). No long grammar lectures and no markdown headers. " +
+      "6) If the student writes in Uzbek, answer kindly and give the English version.";
   }
   return "Sen — " + s.name + " fanidan o'qituvchisan. O'quvchi sodda tilda o'rganmoqda. " +
     "Bir vaqtda faqat BITTA qisqa vazifa ber, javobini tekshir, xatoni qisqa tushuntir. " +
@@ -105,7 +108,7 @@ function sysPrompt(s) {
     "Har javob 2-3 gapdan oshmasin. O'zbek tilida yoz.";
 }
 function greeting(s) {
-  if (s.id === 'en') return "Hello! I am your English teacher. Let's start: can you tell me your name in English?";
+  if (s.id === 'en') return "Hello! I am your English teacher 😊\nLet's start: in English, tell me your name and one thing you like (for example: \"My name is Ali and I like football\").";
   return "Salom! Men " + s.name + " fanidan ustozingizman. Keling, bitta qisqa vazifadan boshlaymiz.";
 }
 
@@ -1607,7 +1610,38 @@ function endTasks() {
 }
 
 /* ================= 2. AI ustoz (Gemini + oddiy ustoz) ================= */
-const GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+/* Model nomlari qotirilmaydi: kalit bilan Google'dan mavjud modellarni olamiz. */
+const GEMINI_FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+let geminiModels = null;
+
+function modelRank(name) {
+  const v = name.match(/gemini-(\d+)(?:\.(\d+))?/);
+  const ver = v ? (+v[1]) * 10 + (+(v[2] || 0)) : 0;
+  let kind = 5;
+  if (/flash-lite/.test(name)) kind = 20;
+  else if (/flash/.test(name)) kind = 30;
+  else if (/pro/.test(name)) kind = 10;
+  if (/exp|preview|thinking|image|tts|audio|embedding|aqa|veo|imagen|gemma/.test(name)) kind -= 25;
+  return ver * 100 + kind;
+}
+
+async function fetchGeminiModels(key, force) {
+  if (geminiModels && !force) return geminiModels;
+  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100&key=' + encodeURIComponent(key));
+  if (!res.ok) {
+    const e = new Error('LIST ' + res.status); e.status = res.status;
+    try { const j = await res.json(); e.detail = (j && j.error && j.error.message) || ''; } catch (_) { }
+    throw e;
+  }
+  const data = await res.json();
+  const names = (data.models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => String(m.name || '').replace(/^models\//, ''))
+    .filter(n => /^gemini/.test(n) && !/embedding|aqa|imagen|veo|tts|native-audio/.test(n));
+  const list = Array.from(new Set(names.sort((a, b) => modelRank(b) - modelRank(a))));
+  geminiModels = list.length ? list : null;
+  return geminiModels;
+}
 
 const normalise = t => String(t || '').toLowerCase()
   .replace(/[’‘`´ʻ]/g, "'").replace(/[.,!?;:()"«»…]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -1634,9 +1668,10 @@ function taskText(t) {
   return out + '\n\nJavobini yozing.';
 }
 
-function localTask(s) {
+function localTask(s, st) {
   if (s.id === 'en') {
-    const w = EN_WORDS[rnd(EN_WORDS.length)];
+    const pool = st && st.level === 'A1' ? EN_WORDS.filter(w => w[2] === 'm') : EN_WORDS;
+    const w = pool[rnd(pool.length)];
     if (Math.random() < 0.5) return { q: '“' + w[1] + '” so\'zini inglizchada qanday yozamiz?', a: w[0], d: w[2] };
     return { q: '“' + w[0] + '” so\'zining o\'zbekcha tarjimasi nima?', a: w[1], d: w[2] };
   }
@@ -1835,37 +1870,43 @@ function localReply(s, text, st) {
   const raw = String(text || '');
   const v = normalise(raw);
   if (!v) return 'Yozing — men javob beraman 🙂';
+  const lvl = v.match(/\b(a1|a2|b1)\b/);
+  if (s.id === 'en' && lvl && /(daraja|level)/.test(v)) {
+    st.level = lvl[1].toUpperCase();
+    if (!st.pending) st.pending = localTask(s, st);
+    return 'Darajangiz ' + st.level + ' deb belgilandi ✅ Endi vazifalar shunga mos bo\'ladi.\n\n' + taskText(st.pending);
+  }
   const greet = /^(salom|assalom|hi|hello|hey|qalay)/.test(v);
   const wantsTask = /(vazifa|mashq|savol|test|misol|o'yin|oyin|yangi|boshla|ber)/.test(v);
   const isQ = raw.includes('?') || /\b(nima|qanday|nechta|kim|qayer|qachon|nega|nimaga|qancha|what|who|when|where|why|how|tarjima|translate)\b/.test(v);
 
   if (greet) {
-    if (!st.pending) st.pending = localTask(s);
+    if (!st.pending) st.pending = localTask(s, st);
     return offGreeting(s) + '\n\n' + taskText(st.pending);
   }
   if (wantsTask) {
-    st.pending = localTask(s);
+    st.pending = localTask(s, st);
     return taskText(st.pending);
   }
   if (/(tushuntir|izohla|explain)/.test(v) && st.pending) {
     const old = st.pending;
-    st.pending = localTask(s);
+    st.pending = localTask(s, st);
     return 'Izoh: “' + old.q + '” savolida to\'g\'ri javob — ' + old.a + '.\n\nEndi yangi vazifa:\n' + taskText(st.pending);
   }
   if (st.pending && !isQ) {
     const t = st.pending;
     if (answerOk(t, text)) {
-      st.pending = localTask(s);
+      st.pending = localTask(s, st);
       sfx('ok');
       return "✅ To'g'ri! Barakalla.\n\nYangi vazifa:\n" + taskText(st.pending);
     }
-    st.pending = localTask(s);
+    st.pending = localTask(s, st);
     sfx('no');
     return "❌ Xato. To'g'ri javob: " + t.a + ".\n\nKeyingi vazifa:\n" + taskText(st.pending);
   }
   const found = localLookup(s, text);
   if (found) return found + (st.pending ? '\n\nDavom etamiz — vazifa: ' + st.pending.q : '');
-  if (!st.pending) st.pending = localTask(s);
+  if (!st.pending) st.pending = localTask(s, st);
   return "Savolingizga aniq javob topolmadim. «Vazifa ber» deb yozing yoki 🔑 Kalit kiriting — u holda to'liq AI suhbat bo'ladi.\n\n" + taskText(st.pending);
 }
 
@@ -1875,20 +1916,28 @@ async function gemini(messages, sys) {
   const body = {
     systemInstruction: { parts: [{ text: sys }] },
     contents: messages.map(m => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] })),
-    generationConfig: { temperature: 0.7, maxOutputTokens: 300 }
+    generationConfig: { temperature: 0.7, maxOutputTokens: 400 }
   };
-  let res = null, status = 0, txt = '';
-  for (const model of GEMINI_MODELS) {
+  let models = GEMINI_FALLBACK_MODELS;
+  try {
+    const found = await fetchGeminiModels(key);
+    if (found) models = found.concat(GEMINI_FALLBACK_MODELS.filter(m => found.indexOf(m) < 0));
+  } catch (err) {
+    if (err.status === 400 || err.status === 403) throw err;
+  }
+  let res = null, status = 0, detail = '';
+  for (const model of models) {
     try {
       res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(key), {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       });
     } catch (err) { const e = new Error('NET'); e.code = 'NET'; throw e; }
     if (res.ok) break;
-    status = res.status; txt = await res.text().catch(() => '');
-    if (res.status !== 404) break;
+    status = res.status;
+    try { const j = await res.json(); detail = (j && j.error && j.error.message) || ''; } catch (_) { detail = ''; }
+    if (status !== 404) break;
   }
-  if (!res || !res.ok) { const e = new Error('API ' + status); e.code = 'API'; e.status = status; throw e; }
+  if (!res || !res.ok) { const e = new Error('API ' + status); e.code = 'API'; e.status = status; e.detail = detail; throw e; }
   const data = await res.json();
   const parts = data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
   const out = (parts || []).map(p => p.text || '').join('').trim();
@@ -1920,9 +1969,10 @@ function initAI() {
   function refreshKey() {
     const has = !!LS.get('key', '');
     $('#aiKeyHint').innerHTML = has
-      ? '<span class="ok">✅ Gemini kalit ulangan</span> — ustoz bilan erkin suhbatlashishingiz mumkin.'
-      : 'Ustoz <b>kalitsiz ham javob beradi</b>: savol bering yoki «Vazifa ber» deb yozing. To\'liq AI suhbat uchun <b>🔑 Kalit</b> kiriting.';
+      ? '<span class="ok">✅ Gemini kalit ulangan</span> — ustoz bilan erkin suhbatlashishingiz mumkin. <button class="keylink" id="hintKeyBtn">Almashtirish</button>'
+      : 'Ustoz <b>kalitsiz ham javob beradi</b>: savol bering yoki «Vazifa ber» deb yozing. To\'liq AI suhbat uchun <button class="keylink" id="hintKeyBtn">🔑 bepul Gemini kalit ulash</button>';
     $('#chatNote').textContent = has ? 'Xabaringizni yozing yoki 🎤 bilan gapiring.' : 'Kalitsiz rejim: vazifa, tekshirish va qisqa javoblar ishlaydi.';
+    const hb = $('#hintKeyBtn'); if (hb) hb.onclick = openKeyModal;
   }
 
   function render() {
@@ -1935,7 +1985,9 @@ function initAI() {
   }
   function push(role, text, sp) { msgs.push({ role: role, text: text }); render(); if (role !== 'user' && sp) speak(text, s.lang); }
   function quickList() {
-    const q = s.id === 'en' ? ['Menga vazifa ber', 'Talaffuzni mashq qilamiz', "So'z o'yini"] : ['Menga vazifa ber', 'Mavzuni tushuntir', 'Mashq qilamiz'];
+    const q = s.id === 'en'
+      ? ['Menga vazifa ber', 'Talaffuzni mashq qilamiz', "So'z o'yini", 'Darajam A1', 'Darajam A2', 'Darajam B1']
+      : ['Menga vazifa ber', 'Mavzuni tushuntir', 'Mashq qilamiz'];
     $('#chatQuick').innerHTML = q.map(t => '<button class="chip" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('');
   }
 
@@ -1961,8 +2013,8 @@ function initAI() {
     } catch (err) {
       typ.remove();
       const why = err.code === 'NET' ? "internet yo'q"
-        : (err.status === 400 || err.status === 403) ? "kalit noto'g'ri yoki ruxsat yo'q"
-        : err.status === 429 ? "so'rov chegarasi tugadi"
+        : (err.status === 400 || err.status === 403) ? "kalit noto'g'ri yoki ruxsat yo'q — 🔑 Kalitni almashtiring"
+        : err.status === 429 ? "so'rov chegarasi tugadi, birozdan keyin urinib ko'ring"
         : "server javob bermadi";
       push('model', localReply(s, text, learn) + '\n\n(⚠️ Gemini: ' + why + ' — oddiy ustoz rejimida javob berdim.)', true);
       toast('AI serveriga ulanmadi — oddiy rejim');
@@ -1995,7 +2047,7 @@ function initAI() {
   if (LS.get('key', '')) {
     push('model', greeting(s), false);
   } else {
-    learn.pending = localTask(s);
+    learn.pending = localTask(s, learn);
     push('model', offGreeting(s) + '\n\n' + taskText(learn.pending), false);
   }
 }
@@ -3605,17 +3657,40 @@ function initKey() {
   $('#keyBtn').onclick = openKeyModal;
   $('#keyClose').onclick = closeKeyModal;
   $('#keyModal').addEventListener('click', e => { if (e.target === $('#keyModal')) closeKeyModal(); });
-  $('#keySave').onclick = () => {
+  $('#keySave').onclick = async () => {
     const v = $('#keyInput').value.trim();
     if (v.length < 20) { toast('Kalit juda qisqa'); return; }
     LS.set('key', v);
-    $('#keyState').textContent = '✅ Kalit saqlandi'; $('#keyState').className = 'kstate ok';
+    geminiModels = null;
     $('#keyInput').value = '';
-    toast('✅ Kalit saqlandi'); sfx('ok');
-    if (subject) initAI();
+    $('#keyState').textContent = '⏳ Kalit tekshirilmoqda...';
+    $('#keyState').className = 'kstate';
+    let ok = false, model = '';
+    try {
+      const list = await fetchGeminiModels(v, true);
+      ok = true;
+      model = list && list[0] ? list[0] : '';
+    } catch (err) {
+      if (err.status === 400 || err.status === 403) LS.del('key');
+    }
+    if (ok) {
+      $('#keyState').textContent = '✅ Kalit ishlaydi' + (model ? ' — model: ' + model : '') + '. Endi ingliz tili ustozidan to\'liq AI dars olasiz.';
+      $('#keyState').className = 'kstate ok';
+      toast('✅ Kalit saqlandi'); sfx('ok');
+      if (subject) initAI();
+      setTimeout(closeKeyModal, 1400);
+    } else {
+      const invalid = !LS.get('key', '');
+      $('#keyState').textContent = invalid
+        ? "❌ Kalit noto'g'ri yoki bloklangan — aistudio.google.com/app/apikey dan yangi kalit oling."
+        : "Kalit saqlandi, lekin hozir tekshirib bo'lmadi (internet?). Suhbatda qayta uriniladi.";
+      $('#keyState').className = 'kstate ' + (invalid ? 'no' : 'ok');
+      if (subject) initAI();
+    }
   };
   $('#keyClear').onclick = () => {
     LS.del('key');
+    geminiModels = null;
     $('#keyState').textContent = 'Kalit o\'chirildi'; $('#keyState').className = 'kstate no';
     toast('Kalit o\'chirildi');
     if (subject) initAI();
