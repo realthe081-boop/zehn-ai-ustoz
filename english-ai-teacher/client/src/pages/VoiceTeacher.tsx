@@ -263,11 +263,11 @@ export default function VoiceTeacher() {
 
       {!aiOn && (
         <div className="card mb-4 border-warn/30 bg-warn/5 p-4 text-sm">
-          <b>⚠️ {tx('Gemini kaliti serverda sozlanmagan', 'Gemini key is not configured on the server')}</b>
+          <b>⚠️ {tx('AI kaliti hali ulanmagan', 'AI key is not connected yet')}</b>
           <p className="mt-1 text-xs text-muted">
             {tx(
-              'Suhbat offline ustoz bilan davom etadi: u tanish mavzularda javob beradi va grammatikani tuzatadi. To‘liq AI suhbat uchun serverdagi .env fayliga GEMINI_API_KEY qo‘shing.',
-              'The conversation continues with the offline tutor: it answers on familiar topics and fixes grammar. For full AI chat, add GEMINI_API_KEY to the server .env.'
+              'Suhbat offline ustoz bilan davom etadi. To‘liq AI suhbat uchun Sozlamalar → Shaxsiy Gemini kaliti orqali bepul kalitingizni kiriting (yoki serverda GEMINI_API_KEY sozlang).',
+              'The conversation continues with the offline tutor. For full AI chat, add your free key in Settings → Personal Gemini key (or set GEMINI_API_KEY on the server).'
             )}
           </p>
         </div>

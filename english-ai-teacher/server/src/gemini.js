@@ -1,5 +1,7 @@
 /* Server-only Gemini client. The API key never leaves this process. */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 
 // Used only if model discovery is unreachable. Discovery (ListModels) is the
@@ -10,15 +12,31 @@ const LAST_RESORT_MODELS = [
   'gemini-1.5-flash'
 ];
 
-let discovery = { at: 0, models: [], error: '' };
+// Optional per-request key (user's own key entered in Settings). It lives only
+// for the duration of that request and is never stored or logged.
+const keyContext = new AsyncLocalStorage();
+const discoveryByKey = new Map();
 let lastUsedModel = '';
 
+export function runWithGeminiKey(apiKey, fn) {
+  return keyContext.run(apiKey, fn);
+}
+
 export function geminiConfigured() {
-  return Boolean((process.env.GEMINI_API_KEY || '').trim());
+  return Boolean(key());
 }
 
 function key() {
+  const scoped = keyContext.getStore();
+  if (scoped) return String(scoped).trim();
   return (process.env.GEMINI_API_KEY || '').trim();
+}
+
+function trimDiscoveryCache() {
+  while (discoveryByKey.size > 30) {
+    const oldest = discoveryByKey.keys().next().value;
+    discoveryByKey.delete(oldest);
+  }
 }
 
 async function fetchJson(url, options = {}, timeoutMs = 25000) {
@@ -64,21 +82,25 @@ function rankModel(name) {
 }
 
 export async function listModels(force = false) {
-  if (!geminiConfigured()) return [];
-  if (!force && discovery.models.length && Date.now() - discovery.at < 10 * 60 * 1000) {
-    return discovery.models;
+  const currentKey = key();
+  if (!currentKey) return [];
+  const cached = discoveryByKey.get(currentKey);
+  if (!force && cached?.models.length && Date.now() - cached.at < 10 * 60 * 1000) {
+    return cached.models;
   }
   try {
-    const data = await fetchJson(`${API_BASE}/models?key=${encodeURIComponent(key())}&pageSize=100`);
+    const data = await fetchJson(`${API_BASE}/models?key=${encodeURIComponent(currentKey)}&pageSize=100`);
     const models = (data?.models || [])
       .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
       .map(m => String(m.name || '').replace(/^models\//, ''))
       .filter(Boolean)
       .sort((a, b) => rankModel(a) - rankModel(b));
-    discovery = { at: Date.now(), models, error: '' };
+    discoveryByKey.set(currentKey, { at: Date.now(), models, error: '', status: 0 });
+    trimDiscoveryCache();
     return models;
   } catch (e) {
-    discovery = { at: Date.now(), models: [], error: e.message || 'model discovery failed' };
+    discoveryByKey.set(currentKey, { at: Date.now(), models: [], error: e.message || 'model discovery failed', status: e.status || 0 });
+    trimDiscoveryCache();
     return [];
   }
 }
@@ -179,12 +201,16 @@ export async function geminiJson({ system = '', messages = [], temperature = 0.5
 }
 
 export function aiStatus() {
+  const currentKey = key();
+  const cached = currentKey ? discoveryByKey.get(currentKey) : null;
   const envModel = (process.env.GEMINI_MODEL || '').trim();
   return {
-    configured: geminiConfigured(),
+    configured: Boolean(currentKey),
+    source: currentKey ? (keyContext.getStore() ? 'request' : 'server') : null,
     envModel: envModel || null,
-    discovered: discovery.models.slice(0, 8),
-    discoveryError: discovery.error || null,
+    discovered: (cached?.models || []).slice(0, 8),
+    discoveryError: cached?.error || null,
+    discoveryStatus: cached?.status || 0,
     lastUsedModel: lastUsedModel || null
   };
 }

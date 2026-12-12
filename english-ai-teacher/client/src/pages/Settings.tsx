@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, getGeminiKey, setGeminiKey } from '../lib/api';
 import type { AiStatus } from '../lib/types';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
@@ -23,6 +23,9 @@ export default function Settings() {
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [busy, setBusy] = useState(false);
   const [ai, setAi] = useState<AiStatus | null>(null);
+  const [personalKey, setPersonalKey] = useState(() => getGeminiKey());
+  const [keyInput, setKeyInput] = useState('');
+  const [keyBusy, setKeyBusy] = useState(false);
 
   useEffect(() => {
     loadVoices().then(v => setVoices(englishVoices(v)));
@@ -50,6 +53,53 @@ export default function Settings() {
   function changeLang(next: 'uz' | 'en') {
     setLang(next);
     api.updateProfile({ nativeLang: next }).catch(() => {});
+  }
+
+  async function saveKey() {
+    const k = keyInput.trim();
+    if (k.length < 20) {
+      push(tx('Kalit juda qisqa. To‘liq kalitni nusxalang.', 'The key is too short. Copy the full key.'), 'error');
+      return;
+    }
+    setGeminiKey(k);
+    setKeyBusy(true);
+    try {
+      const r = await api.aiModels(true);
+      if (!r.models.length) {
+        setPersonalKey(k);
+        setKeyInput('');
+        push(tx(
+          'Kalit saqlandi, lekin model ro‘yxatini hozir olib bo‘lmadi. Suhbatda qayta tekshiriladi.',
+          'Key saved, but the model list is unavailable right now. It will be retried in chat.'
+        ), 'info');
+        api.aiStatus().then(setAi).catch(() => {});
+        return;
+      }
+      setPersonalKey(k);
+      setKeyInput('');
+      push(tx('Kalit ishlaydi ✅ Model: ' + r.models[0], 'Key works ✅ Model: ' + r.models[0]), 'success');
+      api.aiStatus().then(setAi).catch(() => {});
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 0) {
+        setPersonalKey(k);
+        setKeyInput('');
+        push(tx('Kalit saqlandi, lekin internet yo‘qligi sababli tekshirilmadi.', 'Key saved but could not be verified (no internet).'), 'info');
+        return;
+      }
+      setGeminiKey(null);
+      setPersonalKey('');
+      push(e instanceof ApiError ? e.message : 'Error', 'error');
+    } finally {
+      setKeyBusy(false);
+    }
+  }
+
+  function clearKey() {
+    setGeminiKey(null);
+    setPersonalKey('');
+    setKeyInput('');
+    push(tx('Shaxsiy kalit o‘chirildi.', 'Personal key removed.'), 'info');
+    api.aiStatus().then(setAi).catch(() => {});
   }
 
   return (
@@ -125,16 +175,57 @@ export default function Settings() {
         </section>
 
         <section className="card p-5">
+          <h2 className="mb-2 font-bold">🔑 {tx('Shaxsiy Gemini kaliti', 'Personal Gemini key')}</h2>
+          <p className="text-xs leading-relaxed text-muted">
+            {tx(
+              'Serverda kalit bo‘lmasa ham, AI shu kalit bilan ishlaydi. Kalit faqat shu brauzerda saqlanadi; server uni saqlamaydi va logga yozmaydi. Bepul kalit: ',
+              'Even without a server key, AI works with this key. It is stored only in this browser; the server does not keep or log it. Free key: '
+            )}
+            <a className="text-brand underline" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer">aistudio.google.com/app/apikey</a>
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="password"
+              className="input flex-1"
+              placeholder="AIza... (Gemini API kaliti)"
+              autoComplete="off"
+              value={keyInput}
+              onChange={e => setKeyInput(e.target.value)}
+            />
+            <button className="btn-primary" onClick={saveKey} disabled={keyBusy}>
+              {keyBusy ? <Spinner /> : '💾'} {tx('Saqlash', 'Save')}
+            </button>
+            <button className="btn" onClick={clearKey} disabled={keyBusy || !personalKey}>
+              {tx('O‘chirish', 'Remove')}
+            </button>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Chip tone={personalKey ? 'good' : 'warn'}>
+              {personalKey ? '● ' + tx('Shaxsiy kalit ulangan', 'Personal key connected') : '● ' + tx('Shaxsiy kalit yo‘q', 'No personal key')}
+            </Chip>
+            {personalKey && ai?.source === 'request' && <Chip tone="brand">{tx('Tekshirildi', 'Verified')}</Chip>}
+          </div>
+          <p className="mt-2 text-[11px] text-muted">
+            {tx(
+              'Kalit saqlashda avtomatik tekshiriladi. Xavfsizlik: u faqat shu ilova serveri orqali Google’ga uzatiladi.',
+              'The key is verified when saved. Security: it is sent to Google only through this app’s backend.'
+            )}
+          </p>
+        </section>
+
+        <section className="card p-5">
           <h2 className="mb-3 font-bold">🤖 {t('aiStatus')}</h2>
           <div className="flex items-center gap-2">
             <Chip tone={ai?.configured ? 'good' : 'warn'}>{ai?.configured ? '● ' + t('configured') : '● ' + t('notConfigured')}</Chip>
+            {ai?.source === 'request' && <Chip tone="brand">{tx('Shaxsiy kalit', 'Personal key')}</Chip>}
+            {ai?.source === 'server' && <Chip>{tx('Server kaliti', 'Server key')}</Chip>}
             {ai?.lastUsedModel && <Chip tone="brand">{ai.lastUsedModel}</Chip>}
             {ai?.envModel && <Chip>{tx('Model', 'Model')}: {ai.envModel}</Chip>}
           </div>
           <p className="mt-3 text-xs leading-relaxed text-muted">
             {tx(
-              'Gemini kaliti faqat serverda saqlanadi (GEMINI_API_KEY). Brauzerga hech qachon yuborilmaydi. Kalit bo‘lmasa, darslar offline ustoz bilan ishlaydi.',
-              'The Gemini key is stored only on the server (GEMINI_API_KEY). It is never sent to the browser. Without a key, lessons run with the offline tutor.'
+              'Serverdagi GEMINI_API_KEY brauzerga yuborilmaydi. Shaxsiy kalit esa faqat shu brauzerda saqlanadi va AI so‘rovlarida shu ilova serveri orqali ishlatiladi. Kalit bo‘lmasa, darslar offline ustoz bilan ishlaydi.',
+              'The server GEMINI_API_KEY is never sent to the browser. A personal key is stored only in this browser and used through this app’s backend for AI requests. Without a key, lessons run with the offline tutor.'
             )}
           </p>
           {ai?.discovered && ai.discovered.length > 0 && (

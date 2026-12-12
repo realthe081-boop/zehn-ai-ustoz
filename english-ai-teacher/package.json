@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "description": "AI English teacher platform: voice tutor, pronunciation, lessons, homework, progress and daily challenges.",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "install:all": "npm --prefix server install && npm --prefix client install",
     "dev:server": "npm --prefix server run dev",

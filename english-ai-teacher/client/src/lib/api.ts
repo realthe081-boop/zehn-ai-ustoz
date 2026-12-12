@@ -5,6 +5,7 @@ import type {
 
 const BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const TOKEN_KEY = 'eat_token';
+const GEMINI_KEY = 'eat_gemini_key';
 
 export class ApiError extends Error {
   status: number;
@@ -27,6 +28,19 @@ export function setToken(token: string | null) {
   } catch { /* ignore */ }
 }
 
+// Optional personal key: stored only in this browser and sent to this app's
+// backend per request. The server never persists or logs it.
+export function getGeminiKey(): string {
+  try { return localStorage.getItem(GEMINI_KEY) || ''; } catch { return ''; }
+}
+
+export function setGeminiKey(key: string | null) {
+  try {
+    if (key) localStorage.setItem(GEMINI_KEY, key);
+    else localStorage.removeItem(GEMINI_KEY);
+  } catch { /* ignore */ }
+}
+
 interface ReqOpts {
   method?: string;
   body?: unknown;
@@ -38,6 +52,8 @@ async function request<T>(path: string, opts: ReqOpts = {}): Promise<T> {
   const token = getToken();
   if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  const personalKey = getGeminiKey();
+  if (personalKey) headers['X-Gemini-Key'] = personalKey;
 
   let res: Response;
   try {

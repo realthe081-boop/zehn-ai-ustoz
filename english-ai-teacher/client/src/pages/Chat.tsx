@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import type { ChatReply, Correction } from '../lib/types';
 import { useAuth } from '../lib/auth';
@@ -31,6 +32,7 @@ export default function Chat() {
   const { user } = useAuth();
   const { t, tx, lang } = useI18n();
   const { push } = useToast();
+  const nav = useNavigate();
 
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [input, setInput] = useState('');
@@ -68,7 +70,11 @@ export default function Chat() {
       });
       setMsgs(prev => [...prev, { id: idRef.current++, role: 'assistant', text: res.reply, correction: res.correction, engine: res.engine }]);
       if (res.usage) setUsage({ used: res.usage.used, limit: res.usage.limit });
-      if (res.aiError) push(tx('Gemini javob bermadi — offline ustoz javob berdi.', 'Gemini did not respond — the offline tutor answered.'), 'info');
+      if (res.aiError) {
+        push(res.aiError === 'no_key'
+          ? tx('AI kaliti ulanmagan — offline ustoz javob berdi. Sozlamalarda bepul kalit kiriting.', 'AI key not connected — the offline tutor answered. Add a free key in Settings.')
+          : tx('Gemini javob bermadi — offline ustoz javob berdi.', 'Gemini did not respond — the offline tutor answered.'), 'info');
+      }
       if (autoSpeak) speak(res.reply, { rate: 0.95 });
     } catch (e) {
       push(e instanceof ApiError ? e.message : 'Error', 'error');
@@ -126,6 +132,13 @@ export default function Chat() {
           </>
         }
       />
+
+      {!aiOn && (
+        <div className="card mb-4 flex flex-wrap items-center gap-3 border-warn/30 bg-warn/5 p-3 text-xs">
+          <span>⚡ {tx('AI hozir offline ustoz rejimida. To‘liq AI suhbat uchun bepul kalit ulang.', 'AI is in offline tutor mode. Connect a free key for full AI chat.')}</span>
+          <button className="btn btn-sm border-brand/40 bg-brand/15" onClick={() => nav('/settings')}>🔑 {tx('Kalit ulash', 'Connect key')}</button>
+        </div>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_300px]">
         <section className="card flex min-h-[62vh] flex-col overflow-hidden p-0">

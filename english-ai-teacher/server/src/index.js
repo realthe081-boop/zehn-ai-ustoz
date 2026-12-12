@@ -10,7 +10,7 @@ import {
   addVocab, markChallenge, todaysChallenges
 } from './db.js';
 import { hashPassword, verifyPassword, signToken, requireAuth, publicUser } from './auth.js';
-import { geminiConfigured, geminiText, geminiJson, aiStatus, listModels } from './gemini.js';
+import { geminiConfigured, geminiText, geminiJson, aiStatus, listModels, runWithGeminiKey } from './gemini.js';
 import {
   LEVELS, LESSONS, lessonById, levelContent, getHomeworkTasks,
   LISTENING_BANK, DAILY_CHALLENGES
@@ -56,23 +56,41 @@ class HttpError extends Error {
 
 // Per-user hourly budget for AI calls (in-memory; resets on restart).
 const aiUsage = new Map();
-function aiLimit(req, res, next) {
-  const uid = req.user?.id || 'anon';
-  const now = Date.now();
-  const cur = aiUsage.get(uid);
-  if (!cur || now > cur.resetAt) {
-    aiUsage.set(uid, { count: 1, resetAt: now + HOUR_MS });
-    return next();
-  }
-  if (cur.count >= AI_HOURLY_LIMIT) {
-    return res.status(429).json({
-      error: 'ai_limit',
-      message: `Soatiga ${AI_HOURLY_LIMIT} ta AI so'rov limiti tugadi. Offline rejimda davom etishingiz mumkin.`,
-      resetAt: cur.resetAt
+const GEMINI_KEY_RE = /^[A-Za-z0-9_-]{20,200}$/;
+
+// A user may bring their own Gemini key from Settings. It is scoped to this
+// request only: never stored, logged or echoed back.
+function withClientGeminiKey(req, res, next) {
+  const raw = String(req.get('x-gemini-key') || '').trim();
+  if (!raw) return next();
+  if (!GEMINI_KEY_RE.test(raw)) {
+    return res.status(400).json({
+      error: 'bad_gemini_key',
+      message: 'Gemini kalit formati noto‘g‘ri. Kalitni aistudio.google.com dan qayta nusxalang.'
     });
   }
-  cur.count += 1;
-  next();
+  runWithGeminiKey(raw, next);
+}
+
+function aiLimit(req, res, next) {
+  withClientGeminiKey(req, res, () => {
+    const uid = req.user?.id || 'anon';
+    const now = Date.now();
+    const cur = aiUsage.get(uid);
+    if (!cur || now > cur.resetAt) {
+      aiUsage.set(uid, { count: 1, resetAt: now + HOUR_MS });
+      return next();
+    }
+    if (cur.count >= AI_HOURLY_LIMIT) {
+      return res.status(429).json({
+        error: 'ai_limit',
+        message: `Soatiga ${AI_HOURLY_LIMIT} ta AI so'rov limiti tugadi. Offline rejimda davom etishingiz mumkin.`,
+        resetAt: cur.resetAt
+      });
+    }
+    cur.count += 1;
+    next();
+  });
 }
 
 function aiUsageInfo(req) {
@@ -119,7 +137,7 @@ app.get('/api/config', (req, res) => {
   });
 });
 
-app.get('/api/ai/status', (req, res) => {
+app.get('/api/ai/status', withClientGeminiKey, (req, res) => {
   res.json({ ...aiStatus(), usage: aiUsageInfo(req), liveApi: { available: false, reason: 'Gemini Live API needs a direct WebSocket from the browser; this build uses server-proxied chat + browser speech APIs.' } });
 });
 
@@ -137,7 +155,7 @@ app.post('/api/ai/test', requireAuth, aiLimit, async (req, res, next) => {
     if (e.code === 'no_key') {
       return res.status(400).json({
         ok: false, engine: 'offline', code: 'no_key',
-        message: 'GEMINI_API_KEY serverda sozlanmagan. .env fayliga kalitni qo\'shing va serverni qayta ishga tushiring.'
+        message: 'Gemini kaliti topilmadi. «Sozlamalar → Shaxsiy Gemini kaliti» orqali o‘z kalitingizni kiriting yoki serverda GEMINI_API_KEY sozlang.'
       });
     }
     res.status(502).json({ ok: false, engine: 'offline', code: e.code || 'gemini_error', message: e.message || 'Gemini javob bermadi.', latencyMs: Date.now() - started });
@@ -800,11 +818,22 @@ app.post('/api/vocab', requireAuth, (req, res, next) => {
 });
 
 /* ---------------- models (server-side status only) ---------------- */
-app.get('/api/ai/models', requireAuth, async (req, res, next) => {
+app.get('/api/ai/models', requireAuth, withClientGeminiKey, async (req, res, next) => {
   try {
     const force = req.query.refresh === '1';
     const models = await listModels(force);
-    res.json({ configured: geminiConfigured(), count: models.length, models, status: aiStatus() });
+    const status = aiStatus();
+    if (!models.length && (status.discoveryStatus === 400 || status.discoveryStatus === 403)) {
+      return res.status(400).json({
+        error: 'bad_gemini_key',
+        message: 'Gemini kaliti noto‘g‘ri yoki bloklangan. aistudio.google.com/app/apikey dan yangi kalit oling.',
+        configured: true,
+        count: 0,
+        models: [],
+        status
+      });
+    }
+    res.json({ configured: geminiConfigured(), count: models.length, models, status });
   } catch (e) { next(e); }
 });
 

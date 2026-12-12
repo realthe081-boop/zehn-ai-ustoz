@@ -154,8 +154,8 @@ export default function AuthPage() {
 
           <p className="mx-auto mt-4 max-w-sm text-center text-[11px] leading-relaxed text-muted">
             {tx(
-              'Ma’lumotlaringizni himoya qilamiz. Parol shifrlangan holda saqlanadi, AI kaliti serverda yashiriladi va brauzerga hech qachon yuborilmaydi.',
-              'Your data is protected. Passwords are hashed, and the AI API key stays on the server — it is never sent to the browser.'
+              'Ma’lumotlaringizni himoya qilamiz. Parol shifrlangan holda saqlanadi. Serverdagi AI kaliti brauzerga yuborilmaydi; xohlasangiz, Sozlamalarda o‘z shaxsiy Gemini kalitingizni faqat shu qurilmada saqlashingiz mumkin.',
+              'Your data is protected. Passwords are hashed. The server AI key is never sent to the browser; you can optionally save your own Gemini key on this device in Settings.'
             )}
           </p>
         </div>

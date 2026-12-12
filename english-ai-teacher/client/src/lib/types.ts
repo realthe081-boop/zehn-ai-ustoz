@@ -157,6 +157,7 @@ export interface ListeningExercise { title: string; passage: string; questions: 
 
 export interface AiStatus {
   configured: boolean;
+  source?: 'request' | 'server' | null;
   envModel: string | null;
   discovered: string[];
   discoveryError: string | null;

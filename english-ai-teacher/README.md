@@ -9,12 +9,13 @@ Frontend: React 18 + TypeScript + Vite + Tailwind. Backend: Node.js (Express) + 
 ## Tez boshlash (o‘zbekcha)
 
 1. Gemini kalitini oling: https://aistudio.google.com/app/apikey
-2. `.env.example` dan `.env` yarating va `GEMINI_API_KEY` hamda `JWT_SECRET` ni yozing. Kalit bo‘lmasa ham sayt ishlaydi — offline ustoz rejimida.
-3. `npm run install:all`
-4. `npm run build` (client dist yig‘iladi)
-5. `npm start` → http://localhost:8787
+2. `npm run install:all`
+3. `npm run build` (client dist yig‘iladi)
+4. `npm start` → http://localhost:8787
+5. Ro‘yxatdan o‘ting → **Sozlamalar → Shaxsiy Gemini kaliti** → kalitni qo‘yib **Saqlash**. Server `.env` shart emas — sayt kalitni o‘zi tekshiradi.
+6. Mikrofon Chrome/Edge da ishlaydi (localhost yoki HTTPS).
 
-Ro‘yxatdan o‘ting va barcha bo‘limlarni sinab ko‘ring. Mikrofon Chrome/Edge da ishlaydi (localhost yoki HTTPS).
+Server uchun `.env` bilan kalit berish ham mumkin: `.env.example` dan `.env` yarating va `GEMINI_API_KEY` hamda `JWT_SECRET` ni yozing. Kalit bo‘lmasa ham sayt offline ustoz rejimida ishlaydi.
 
 ---
 
@@ -55,11 +56,11 @@ english-ai-teacher/
 
 ## Local development
 
-Requirements: Node.js >= 22.5 (uses built-in `node:sqlite`).
+Requirements: Node.js >= 24 (uses built-in `node:sqlite`).
 
 ```bash
 npm run install:all
-cp .env.example .env        # edit GEMINI_API_KEY and JWT_SECRET
+cp .env.example .env        # optional: GEMINI_API_KEY and JWT_SECRET
 npm run dev:server          # API on http://localhost:8787
 npm run dev:client          # Vite on http://localhost:5173 (proxies /api)
 ```
@@ -75,17 +76,18 @@ npm start                   # server serves API + client/dist on :8787
 
 | Variable | Required | Description |
 |---|---|---|
-| `GEMINI_API_KEY` | no | Google AI Studio key. Without it the app runs in offline mode. |
+| `GEMINI_API_KEY` | no | Google AI Studio key used by the server. Without it, users can still add a personal key in Settings (stored only in their browser). |
 | `GEMINI_MODEL` | no | Pin a model. Empty = automatic selection from models your key can access (ListModels). |
 | `JWT_SECRET` | yes in production | Long random string for signing login tokens. |
 | `PORT` | no | Default `8787`. |
-| `CLIENT_ORIGIN` | yes in production | Comma-separated allowed frontend origins, e.g. `https://your-app.vercel.app`. |
+| `CLIENT_ORIGIN` | yes in production | Comma-separated allowed frontend origins, e.g. `https://your-app.onrender.com`. |
 | `DB_PATH` | no | SQLite file path. Default `server/data.sqlite`. Use a persistent disk path in production. |
 | `AI_HOURLY_LIMIT` | no | Gemini requests per user per hour (default 60). |
 
 ## Security
 
-- The Gemini key lives **only** in the server environment; it is never sent to the browser.
+- The server Gemini key lives **only** in the server environment; it is never sent to the browser.
+- A user can optionally add their **own** key in Settings. It is stored only in that browser and sent as `X-Gemini-Key` to this backend; it is scoped to the request, never persisted or logged, and never returned to any client.
 - All AI calls go through the backend; the frontend only talks to `/api/*` with a JWT.
 - Passwords are hashed with bcrypt (10 rounds); JWT expires in 30 days.
 - Per-user hourly AI limit protects quota.
@@ -93,12 +95,24 @@ npm start                   # server serves API + client/dist on :8787
 
 ## Deploy
 
-### Backend — Render (recommended)
+### Render Blueprint (eng oson)
 
-The backend is a stateful Node server with SQLite, so it needs a host with a persistent disk. Qoder Sites static hosting cannot run it.
+Repo ildizidagi `render.yaml` uchta saytni yaratadi: Zehn va AI Ustoz (static), hamda **english-ai-teacher-uz** (Node server + React client + SQLite).
+
+1. Render'da GitHub bilan kiring: https://render.com/deploy?repo=https://github.com/realthe081-boop/zehn-ai-ustoz
+2. **Apply** tugmasini bosing — `english-ai-teacher-uz` avtomatik quriladi.
+3. `https://english-ai-teacher-uz.onrender.com/api/health` → `{"ok":true,...}`.
+4. Saytni oching → ro‘yxatdan o‘ting → **Sozlamalar → Shaxsiy Gemini kaliti**. Server env kaliti shart emas.
+5. Mikrofon uchun HTTPS kerak — Render URL allaqachon HTTPS.
+
+> Bepul rejada doimiy disk yo‘q: qayta deploy/restartda SQLite ma’lumotlari tozalanadi. Doimiy saqlash kerak bo‘lsa, servisga pullik **Persistent Disk** qo‘shing va `DB_PATH=/var/data/english-ai-teacher.sqlite` bering.
+
+### Qo‘lda Render
+
+The backend is a stateful Node server with SQLite, so it needs a Node host (Qoder Sites static hosting cannot run it).
 
 1. Push this repository to GitHub.
-2. Render → **New → Web Service**, root directory `english-ai-teacher` (or repository root), runtime Node.
+2. Render → **New → Web Service**, root directory `english-ai-teacher`, runtime Node 24.
 3. Build command:
    ```
    npm run install:all && npm run build
@@ -108,10 +122,10 @@ The backend is a stateful Node server with SQLite, so it needs a host with a per
    npm start
    ```
 5. Environment:
-   - `GEMINI_API_KEY` = your key
+   - `GEMINI_API_KEY` = your key (optional if users enter personal keys in Settings)
    - `JWT_SECRET` = long random string
-   - `CLIENT_ORIGIN` = `https://your-frontend.vercel.app`
-   - `DB_PATH` = `/var/data/english-ai-teacher.sqlite`
+   - `CLIENT_ORIGIN` = your service URL
+   - `DB_PATH` = `/var/data/english-ai-teacher.sqlite` (with a disk)
    - (optional) `AI_HOURLY_LIMIT` = `60`
 6. Add a **Persistent Disk** mounted at `/var/data` (1 GB is plenty). Without it the SQLite database is erased on every deploy/restart.
 7. Deploy and check `https://<service>.onrender.com/api/health` → `{"ok":true,...}`.
@@ -134,7 +148,7 @@ The app uses SQLite through Node's built-in driver. On Render, a persistent disk
 
 ## API overview
 
-All endpoints under `/api`. Authenticated routes require `Authorization: Bearer <token>`.
+All endpoints under `/api`. Authenticated routes require `Authorization: Bearer <token>`. AI routes also accept an optional `X-Gemini-Key` header (the user's own key from Settings); it is scoped to the request and never stored.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -159,5 +173,5 @@ All endpoints under `/api`. Authenticated routes require `Authorization: Bearer 
 
 - Pronunciation scoring compares the browser-recognized text with the target sentence. It does not measure phonemes, stress or intonation, and the UI states this.
 - The full Gemini Live (WebSocket) realtime API is not implemented. Realtime voice uses the browser's Web Speech API for STT/TTS, with Gemini answering through the secure backend.
-- Without `GEMINI_API_KEY` everything still works in offline mode: corrections, grading, lessons, pronunciation, listening bank, progress.
+- Without any Gemini key (server or personal) everything still works in offline mode: corrections, grading, lessons, pronunciation, listening bank, progress. With a personal key in Settings, AI chat, feedback and listening generation unlock without server configuration.
 - Speech recognition availability depends on the browser (Chrome/Edge recommended).

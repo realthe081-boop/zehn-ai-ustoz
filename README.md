@@ -18,10 +18,11 @@ GitHub Pages yoqilgan: `main` branchga har push avtomatik saytni yangilaydi.
 
 ## Internetga joylash (Render, bepul)
 
-Repo allaqachon `render.yaml` bilan tayyor. Render'da bitta Blueprint ikkita **static site** yaratadi:
+Repo allaqachon `render.yaml` bilan tayyor. Render'da bitta Blueprint uchta sayt yaratadi:
 
-- `zehn-oyinlari` → `public/`
-- `ai-ustoz` → `ai-ustoz/web/`
+- `zehn-oyinlari` → `public/` (static)
+- `ai-ustoz` → `ai-ustoz/web/` (static)
+- `english-ai-teacher-uz` → to'liq English AI Teacher (Node server + React + SQLite)
 
 Qadamlar:
 
@@ -31,10 +32,11 @@ Qadamlar:
 4. 1–2 daqiqada havolalar tayyor bo'ladi:
    - `https://zehn-oyinlari.onrender.com`
    - `https://ai-ustoz.onrender.com`
+   - `https://english-ai-teacher-uz.onrender.com`
 
-Qo'lda ham mumkin: Render → **New → Static Site** → repo → Publish Directory: `public` (Zehn uchun) yoki `ai-ustoz/web` (AI Ustoz uchun).
+Qo'lda ham mumkin: Render → **New → Static Site** → repo → Publish Directory: `public` (Zehn uchun) yoki `ai-ustoz/web` (AI Ustoz uchun). English AI Teacher uchun **New → Web Service** → root `english-ai-teacher`, build `npm run install:all && npm run build`, start `npm start`.
 
-> Static site'lar Render'da bepul va doimiy disk talab qilmaydi.
+> Static site'lar Render'da bepul. English AI Teacher ham bepul rejada ishlaydi, lekin doimiy disk bo'lmasa SQLite ma'lumotlari qayta deployda tozalanadi (batafsil: `english-ai-teacher/README.md`).
 
 ## AI kaliti
 
@@ -43,6 +45,8 @@ AI Ustoz'da AI suhbat uchun Gemini kaliti sayt ichida 🔑 tugmasi orqali kiriti
 https://aistudio.google.com/app/apikey
 
 **Ingliz tili ustoz:** kalit ulangach ustoz grammatika, tarjima, talaffuz va suhbatni o'rgatadi — xatoni qisqa o'zbekcha izoh bilan tuzatadi va har javobda bitta yangi vazifa beradi. A1/A2/B1 daraja tugmalari bor. Model nomlari kodda qotirilmagan: sayt kalit orqali Google'dan mavjud Gemini modelini avtomatik topadi, kalit esa saqlashdan oldin tekshiriladi.
+
+**English AI Teacher:** to'liq platformada ham `GEMINI_API_KEY` server env yoki **Sozlamalar → Shaxsiy Gemini kaliti** orqali ishlaydi. Shaxsiy kalit faqat brauzerda saqlanadi, serverda saqlanmaydi va logga yozilmaydi; barcha AI so'rovlar ilova serveri orqali ketadi va saqlashda tekshiriladi.
 
 ## Lokal ishga tushirish
 
