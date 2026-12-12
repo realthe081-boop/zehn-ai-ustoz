@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { useTheme } from '../lib/theme';
 import { useToast } from '../lib/toast';
-import { englishVoices, loadVoices, speak, ttsSupported } from '../lib/speech';
+import { englishVoices, loadVoices, speak, ttsSupported, GEMINI_VOICES, getGeminiVoice, setGeminiVoice } from '../lib/speech';
 import { Chip, PageHead, Spinner } from '../components/ui';
 
 export default function Settings() {
@@ -26,6 +26,7 @@ export default function Settings() {
   const [personalKey, setPersonalKey] = useState(() => getGeminiKey());
   const [keyInput, setKeyInput] = useState('');
   const [keyBusy, setKeyBusy] = useState(false);
+  const [geminiVoice, setGeminiVoiceState] = useState(() => getGeminiVoice());
 
   useEffect(() => {
     loadVoices().then(v => setVoices(englishVoices(v)));
@@ -53,6 +54,11 @@ export default function Settings() {
   function changeLang(next: 'uz' | 'en') {
     setLang(next);
     api.updateProfile({ nativeLang: next }).catch(() => {});
+  }
+
+  function changeGeminiVoice(id: string) {
+    setGeminiVoice(id);
+    setGeminiVoiceState(id);
   }
 
   async function saveKey() {
@@ -157,21 +163,44 @@ export default function Settings() {
 
         <section className="card p-5">
           <h2 className="mb-4 font-bold">🔊 {t('voiceSettings')}</h2>
-          <label className="label" htmlFor="sv">{t('teacherVoice')}</label>
-          <select id="sv" className="input py-2.5" value={voiceUri} onChange={e => setVoiceUri(e.target.value)}>
-            <option value="">{tx('Avtomatik', 'Automatic')}</option>
-            {voices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}
+          <label className="label" htmlFor="sgv">{tx('Tabiiy AI ovozi (Gemini)', 'Natural AI voice (Gemini)')}</label>
+          <select id="sgv" className="input py-2.5" value={geminiVoice} onChange={e => changeGeminiVoice(e.target.value)}>
+            {GEMINI_VOICES.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </select>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button className="btn" onClick={() => speak('Hello! I am your English teacher. Let us practise together.', { rate, geminiVoice, engine: 'auto' })}>
+              🎧 {tx('Tabiiy ovozni sinash', 'Test natural voice')}
+            </button>
+            <button className="btn" onClick={() => speak('Hi! This is the backup browser voice.', { rate, voiceURI: voiceUri || undefined, engine: 'browser' })}>
+              ▶ {tx('Zaxira ovoz', 'Backup voice')}
+            </button>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-muted">
+            {tx(
+              'Gemini tabiiy inson ovozida gapiradi. Kalit kiritilmasa yoki jonli ovoz ishlamasa, avtomatik brauzer ovozi ishlatiladi.',
+              'Gemini speaks with a natural human voice. Without a key or if live audio fails, the browser voice is used automatically.'
+            )}
+          </p>
+          {!ai?.configured && !personalKey && (
+            <p className="mt-1 text-[11px] text-warn">
+              {tx('Tabiiy ovoz uchun pastda Gemini kalitini kiriting.', 'For the natural voice, enter your Gemini key below.')}
+            </p>
+          )}
           <div className="mt-4">
             <div className="mb-1 flex justify-between text-xs text-muted">
               <span>{t('rate')}</span><span className="font-semibold">{rate.toFixed(2)}×</span>
             </div>
             <input type="range" min={0.6} max={1.3} step={0.05} value={rate} onChange={e => setRate(Number(e.target.value))} className="w-full accent-[rgb(var(--c-brand))]" />
           </div>
-          <button className="btn mt-3 w-full" disabled={!ttsSupported} onClick={() => speak('Hello! I am your English teacher. Let us practise.', { rate, voiceURI: voiceUri || undefined })}>
-            ▶ {t('testVoice')}
-          </button>
-          {!ttsSupported && <p className="mt-2 text-[11px] text-warn">{tx('Brauzeringiz ovoz chiqarishni qo‘llamaydi.', 'Your browser does not support speech synthesis.')}</p>}
+          <details className="mt-3">
+            <summary className="cursor-pointer text-xs text-muted">{tx('Brauzer ovozi (zaxira) sozlamalari', 'Browser voice (backup) settings')}</summary>
+            <label className="label mt-2" htmlFor="sv">{t('teacherVoice')}</label>
+            <select id="sv" className="input py-2.5" value={voiceUri} onChange={e => setVoiceUri(e.target.value)}>
+              <option value="">{tx('Avtomatik', 'Automatic')}</option>
+              {voices.map(v => <option key={v.voiceURI} value={v.voiceURI}>{v.name} ({v.lang})</option>)}
+            </select>
+            {!ttsSupported && <p className="mt-2 text-[11px] text-warn">{tx('Brauzeringiz ovoz chiqarishni qo‘llamaydi.', 'Your browser does not support speech synthesis.')}</p>}
+          </details>
         </section>
 
         <section className="card p-5">

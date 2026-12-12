@@ -10,7 +10,7 @@ import {
   addVocab, markChallenge, todaysChallenges
 } from './db.js';
 import { hashPassword, verifyPassword, signToken, requireAuth, publicUser } from './auth.js';
-import { geminiConfigured, geminiText, geminiJson, aiStatus, listModels, runWithGeminiKey } from './gemini.js';
+import { geminiConfigured, geminiText, geminiJson, geminiTts, aiStatus, listModels, runWithGeminiKey, TTS_VOICES } from './gemini.js';
 import {
   LEVELS, LESSONS, lessonById, levelContent, getHomeworkTasks,
   LISTENING_BANK, DAILY_CHALLENGES
@@ -834,6 +834,23 @@ app.get('/api/ai/models', requireAuth, withClientGeminiKey, async (req, res, nex
       });
     }
     res.json({ configured: geminiConfigured(), count: models.length, models, status });
+  } catch (e) { next(e); }
+});
+
+/* ---------------- natural voice (Gemini TTS) ---------------- */
+app.post('/api/tts', requireAuth, aiLimit, async (req, res, next) => {
+  try {
+    const text = clean(req.body?.text, 2000);
+    if (!text) throw new HttpError(400, 'empty_text', 'Ovoz uchun matn bo‘sh.');
+    if (!geminiConfigured()) {
+      return res.status(400).json({
+        error: 'no_key',
+        message: 'AI kaliti ulanmagan. Sozlamalar → Shaxsiy Gemini kaliti orqali kalit kiriting.'
+      });
+    }
+    const voice = TTS_VOICES.has(String(req.body?.voice || '')) ? String(req.body.voice) : 'Kore';
+    const out = await geminiTts({ text, voiceName: voice });
+    res.json(out);
   } catch (e) { next(e); }
 });
 

@@ -16,10 +16,39 @@ const LAST_RESORT_MODELS = [
 // research/agent models that ListModels also reports.
 const NON_CHAT_MODEL = /embedding|aqa|imagen|veo|tts|native-audio|image|transcribe|lyria|computer-use|robotics|deep-research|antigravity|omni|nano-banana|gemma/;
 
+// Gemini prebuilt voices (same names across TTS models).
+export const TTS_VOICES = new Set([
+  'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede',
+  'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba',
+  'Despina', 'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar',
+  'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi',
+  'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat'
+]);
+
+// Used only if TTS discovery is unreachable.
+const TTS_FALLBACK_MODELS = [
+  'gemini-3.8-flash-tts',
+  'gemini-2.5-flash-preview-tts'
+];
+
+// Newest flash TTS first: ~3s and returns WAV. Preview models can take 10-40s.
+function ttsRank(name) {
+  const n = name.toLowerCase();
+  if (!/tts/.test(n)) return 0;
+  const version = parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+  let score = (version || 2) * 10;
+  if (/-flash-tts/.test(n)) score += 4;
+  else if (/-flash-lite-tts/.test(n)) score += 3;
+  else score += 2;
+  if (/preview/.test(n)) score -= 6;
+  return score;
+}
+
 // Optional per-request key (user's own key entered in Settings). It lives only
 // for the duration of that request and is never stored or logged.
 const keyContext = new AsyncLocalStorage();
 const discoveryByKey = new Map();
+const ttsCache = new Map();
 let lastUsedModel = '';
 
 export function runWithGeminiKey(apiKey, fn) {
@@ -97,19 +126,33 @@ export async function listModels(force = false) {
   }
   try {
     const data = await fetchJson(`${API_BASE}/models?key=${encodeURIComponent(currentKey)}&pageSize=100`);
-    const models = (data?.models || [])
+    const all = (data?.models || [])
       .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
       .map(m => String(m.name || '').replace(/^models\//, ''))
-      .filter(n => n && /^gemini-/.test(n) && !NON_CHAT_MODEL.test(n))
+      .filter(Boolean);
+    const models = all
+      .filter(n => /^gemini-/.test(n) && !NON_CHAT_MODEL.test(n))
       .sort((a, b) => rankModel(b) - rankModel(a));
-    discoveryByKey.set(currentKey, { at: Date.now(), models, error: '', status: 0 });
+    const tts = all
+      .filter(n => /^gemini-/.test(n) && /tts/.test(n))
+      .sort((a, b) => ttsRank(b) - ttsRank(a));
+    discoveryByKey.set(currentKey, { at: Date.now(), models, tts, error: '', status: 0 });
     trimDiscoveryCache();
     return models;
   } catch (e) {
-    discoveryByKey.set(currentKey, { at: Date.now(), models: [], error: e.message || 'model discovery failed', status: e.status || 0 });
+    discoveryByKey.set(currentKey, { at: Date.now(), models: [], tts: [], error: e.message || 'model discovery failed', status: e.status || 0 });
     trimDiscoveryCache();
     return [];
   }
+}
+
+export async function listTtsModels(force = false) {
+  const currentKey = key();
+  if (!currentKey) return [];
+  const cached = discoveryByKey.get(currentKey);
+  if (!force && cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.tts || [];
+  await listModels(force);
+  return discoveryByKey.get(currentKey)?.tts || [];
 }
 
 async function modelCandidates() {
@@ -174,6 +217,79 @@ export async function geminiText({ system = '', messages = [], temperature = 0.7
     }
   }
   const err = new Error(lastErr?.message || 'No available Gemini model answered');
+  err.code = lastErr?.code || 'unavailable';
+  throw err;
+}
+
+function trimTtsCache() {
+  while (ttsCache.size > 40) {
+    const oldest = ttsCache.keys().next().value;
+    ttsCache.delete(oldest);
+  }
+}
+
+// Natural speech via Gemini TTS. Returns base64 audio plus its MIME type; the
+// browser plays WAV directly and wraps raw PCM (audio/L16) into WAV.
+export async function geminiTts({ text, voiceName = 'Kore', timeoutMs = 30000 } = {}) {
+  if (!geminiConfigured()) {
+    const err = new Error('GEMINI_API_KEY is not configured on the server');
+    err.code = 'no_key';
+    throw err;
+  }
+  const cleanText = String(text || '').trim().slice(0, 2000);
+  if (!cleanText) {
+    const err = new Error('Empty text');
+    err.code = 'empty';
+    throw err;
+  }
+  const voice = TTS_VOICES.has(voiceName) ? voiceName : 'Kore';
+  const cacheKey = `${voice}|${cleanText}`;
+  const hit = ttsCache.get(cacheKey);
+  if (hit) return { ...hit, cached: true };
+
+  const found = await listTtsModels();
+  const candidates = [];
+  for (const m of [...found, ...TTS_FALLBACK_MODELS]) if (!candidates.includes(m)) candidates.push(m);
+
+  const body = {
+    contents: [{ role: 'user', parts: [{ text: cleanText }] }],
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } }
+    }
+  };
+
+  let lastErr = null;
+  for (const model of candidates.slice(0, 4)) {
+    try {
+      const data = await fetchJson(
+        `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key())}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        timeoutMs
+      );
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const withAudio = parts.find(p => p?.inlineData?.data);
+      if (!withAudio) {
+        const err = new Error('Gemini returned no audio');
+        err.code = 'empty';
+        throw err;
+      }
+      const result = {
+        audio: withAudio.inlineData.data,
+        mimeType: withAudio.inlineData.mimeType || 'audio/wav',
+        model
+      };
+      ttsCache.set(cacheKey, result);
+      trimTtsCache();
+      return result;
+    } catch (e) {
+      lastErr = e;
+      if (e.status === 404 || e.status === 429 || e.status === 400) continue;
+      if (e.code === 'timeout' || e.code === 'empty') continue;
+      throw e;
+    }
+  }
+  const err = new Error(lastErr?.message || 'No available TTS model answered');
   err.code = lastErr?.code || 'unavailable';
   throw err;
 }

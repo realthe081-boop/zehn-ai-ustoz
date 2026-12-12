@@ -132,5 +132,7 @@ export const api = {
 
   aiStatus: () => request<AiStatus>('/api/ai/status', { auth: false }),
   aiTest: (prompt?: string) => request<AiTestResult>('/api/ai/test', { body: { prompt } }),
-  aiModels: (refresh = false) => request<{ configured: boolean; count: number; models: string[]; status: AiStatus }>(`/api/ai/models${refresh ? '?refresh=1' : ''}`)
+  aiModels: (refresh = false) => request<{ configured: boolean; count: number; models: string[]; status: AiStatus }>(`/api/ai/models${refresh ? '?refresh=1' : ''}`),
+  tts: (text: string, voice?: string) =>
+    request<{ audio: string; mimeType: string; model: string }>('/api/tts', { body: { text, voice } })
 };

@@ -213,7 +213,7 @@ export default function Chat() {
               <input type="checkbox" checked={autoSpeak} onChange={e => setAutoSpeak(e.target.checked)} />
             </label>
             <p className="mt-2 text-[11px] leading-relaxed text-muted">
-              {tx('Ovoz brauzerdagi TTS orqali o‘qiladi. Mikrofon Chrome/Edge da ishlaydi.', 'Replies are read by browser TTS. The microphone works in Chrome/Edge.')}
+              {tx('Javoblar Gemini tabiiy ovozida o‘qiladi; kalit bo‘lmasa yoki ovoz ishlamasa — brauzer ovozi. Mikrofon Chrome/Edge da ishlaydi.', 'Replies are read in the natural Gemini voice; without a key or if audio fails, the browser voice is used. The microphone works in Chrome/Edge.')}
             </p>
           </div>
 
