@@ -42,6 +42,8 @@ AI Ustoz'da AI suhbat uchun Gemini kaliti sayt ichida 🔑 tugmasi orqali kiriti
 
 https://aistudio.google.com/app/apikey
 
+**Ingliz tili ustoz:** kalit ulangach ustoz grammatika, tarjima, talaffuz va suhbatni o'rgatadi — xatoni qisqa o'zbekcha izoh bilan tuzatadi va har javobda bitta yangi vazifa beradi. A1/A2/B1 daraja tugmalari bor. Model nomlari kodda qotirilmagan: sayt kalit orqali Google'dan mavjud Gemini modelini avtomatik topadi, kalit esa saqlashdan oldin tekshiriladi.
+
 ## Lokal ishga tushirish
 
 ```bash
