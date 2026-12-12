@@ -9,6 +9,13 @@ O'zbek o'quvchilar uchun bepul ta'lim saytlari va o'yinlar.
 | Ovozli Ustoz | `ovozli-ustoz/web/` | Ingliz tili ovozli suhbat, gapiruvchi doska, fizika lab, onlayn rejim |
 | English AI Teacher | `english-ai-teacher/` | To'liq AI ingliz tili platformasi (React + Node + SQLite) |
 
+## Jonli havolalar (GitHub Pages)
+
+- Zehn O'yinlari: **https://realthe081-boop.github.io/zehn-ai-ustoz/**
+- AI Ustoz: **https://realthe081-boop.github.io/zehn-ai-ustoz/ai-ustoz/web/**
+
+GitHub Pages yoqilgan: `main` branchga har push avtomatik saytni yangilaydi.
+
 ## Internetga joylash (Render, bepul)
 
 Repo allaqachon `render.yaml` bilan tayyor. Render'da bitta Blueprint ikkita **static site** yaratadi:
