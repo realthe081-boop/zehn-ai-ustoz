@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: zehn-oyinlari
+    runtime: static
+    staticPublishPath: ./public
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+
+  - type: web
+    name: ai-ustoz
+    runtime: static
+    staticPublishPath: ./ai-ustoz/web
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html

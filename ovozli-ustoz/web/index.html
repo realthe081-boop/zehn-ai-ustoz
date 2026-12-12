@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0f1e">
+<title>Ovozli Ustoz — gapirib o'rgan</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo">🎙️</span>
+      <div class="btxt"><b>Ovozli Ustoz</b><small>Gapirib o'rgan</small></div>
+    </div>
+    <div class="topright">
+      <button class="kbtn" id="voiceBtn" title="Ovoz">🔊</button>
+      <button class="kbtn" id="keyBtn">🔑 AI kalit</button>
+    </div>
+  </header>
+
+  <nav class="modes" id="modes">
+    <button data-mode="en" class="on">🗣 Ingliz suhbati</button>
+    <button data-mode="online">🌐 Onlayn</button>
+    <button data-mode="board">📋 Gapiruvchi doska</button>
+    <button data-mode="fizika">⚛️ Fizika lab</button>
+  </nav>
+
+  <main>
+    <!-- ================= Ingliz suhbati ================= -->
+    <section id="enMode" class="mode">
+      <div class="hero">
+        <div class="badge">🎧 Ovozli suhbat • AI ustoz • kalitsiz ham ishlaydi</div>
+        <h1>Ingliz tilida <span class="grad">gaplashamiz</span></h1>
+        <p class="lead">Mikrofonni bosing va inglizcha gapiring. Ustoz eshitadi, javob beradi, xatoni tuzatadi va o'zbekcha tushuntiradi.</p>
+      </div>
+
+      <div class="voicecard">
+        <div class="orbwrap">
+          <div class="ring"></div>
+          <button id="micBtn" class="orb" type="button" aria-label="Gapirish">🎤</button>
+          <div class="live" id="liveText">Mikrofonni bosing</div>
+        </div>
+        <div class="vrow">
+          <button class="btn" id="autoBtn" type="button">🔁 Avto suhbat: yoq</button>
+          <button class="btn" id="replayBtn" type="button">🔊 Oxirgi javob</button>
+          <button class="btn" id="voiceTest" type="button">🎧 Ovoz testi</button>
+          <button class="btn" id="clearChat" type="button">🧹 Tozalash</button>
+        </div>
+        <button class="michelp" id="micHelpBtn" type="button">🎤 Mikrofon ishlamayaptimi?</button>
+      </div>
+
+      <div class="chatlog" id="chatlog"></div>
+      <div class="topics" id="topics"></div>
+
+      <form class="chatrow" id="chatForm">
+        <textarea id="chatInput" rows="1" placeholder="Yoki inglizcha yozing: Hello! My name is ..." autocomplete="off"></textarea>
+        <button class="send" type="submit" aria-label="Yuborish">➤</button>
+      </form>
+      <p class="hint" id="voiceHint"></p>
+    </section>
+
+    <!-- ================= Onlayn ================= -->
+    <section id="onlineMode" class="mode" hidden>
+      <div class="hero small">
+        <div class="badge">🌐 Onlayn • do'stlar bilan chat va bellashuv</div>
+        <h1>Birga <span class="grad">gaplashamiz</span></h1>
+        <p class="lead">Xona yarating, kodni do'stingizga yuboring. Yozing yoki mikrofon bilan gapiring — gapingiz matnga aylanadi. So'ng 7 savolli bellashuvda kim zo'r ekanini bilib oling.</p>
+      </div>
+
+      <div id="onlineJoin">
+        <div class="joinrow">
+          <input id="onName" maxlength="16" placeholder="Ismingiz (masalan: Aziz)" autocomplete="nickname">
+          <input id="onRoom" maxlength="8" placeholder="Xona kodi (masalan: 7K2P)" autocapitalize="characters" autocomplete="off">
+        </div>
+        <div class="joinrow">
+          <button class="btn primary" id="onJoin" type="button">🚪 Xonaga kirish</button>
+          <button class="btn" id="onCreate" type="button">✨ Yangi xona</button>
+        </div>
+        <p class="hint">Xona kodini bilgan har bir kishi kira oladi — uni faqat do'stlaringizga bering. Ismingizdan boshqa shaxsiy ma'lumot yozmang.</p>
+      </div>
+
+      <div id="onlineRoom" hidden>
+        <div class="roomcard">
+          <div class="roomhead">
+            <div class="roomtitle">🏠 Xona: <span class="roomcode" id="onRoomCode">—</span>
+              <button class="btn sm" id="onCopy" type="button">📋 Nusxa</button></div>
+            <button class="btn sm" id="onLeave" type="button">✖ Chiqish</button>
+          </div>
+          <div class="onlineusers" id="onUsers"></div>
+          <p class="onstatus" id="onStatus">Ulanmoqda...</p>
+        </div>
+
+        <div class="battlecard">
+          <div class="battlehead">
+            <b>⚔️ Bellashuv</b>
+            <span class="hint" id="battleHint">7 savol • har biriga 15 soniya</span>
+          </div>
+          <button class="btn primary" id="battleStart" type="button">⚔️ Bellashuvni boshlash</button>
+          <div id="battleLive" hidden>
+            <div class="battlemeta">
+              <span id="battleTitle">Bellashuv</span>
+              <span class="btimer" id="battleTimer">15s</span>
+              <span id="battleProgress">1/7</span>
+            </div>
+            <div class="bbar"><i id="battleBar"></i></div>
+            <p class="battleq" id="battleQ"></p>
+            <div class="battleopts" id="battleOpts"></div>
+            <div class="battlescore" id="battleScore"></div>
+          </div>
+          <div id="battleResult" hidden></div>
+        </div>
+
+        <div class="chatlog onchat" id="onChat"></div>
+
+        <form class="onrow" id="onForm">
+          <button class="btn sm micbtn" id="onMic" type="button" title="Gapirish">🎤</button>
+          <select id="onLang" class="langsel" title="Mikrofon tili">
+            <option value="uz-UZ">UZ</option>
+            <option value="en-US">EN</option>
+          </select>
+          <input id="onInput" maxlength="280" placeholder="Xabaringizni yozing..." autocomplete="off">
+          <button class="send" type="submit" aria-label="Yuborish">➤</button>
+        </form>
+        <p class="hint" id="onNote">Mikrofon Chrome/Edge'da ishlaydi. Ovoz yoqilgan bo'lsa, boshqalarning xabari o'qib beriladi. Chat xabarlari faqat shu xonadagilarga ko'rinadi.</p>
+      </div>
+    </section>
+
+    <!-- ================= Gapiruvchi doska ================= -->
+    <section id="boardMode" class="mode" hidden>
+      <div class="hero small">
+        <div class="badge">✍️ Yozing — doska gapiradi</div>
+        <h1>Gapiruvchi <span class="grad">doska</span></h1>
+        <p class="lead">So'z yoki gap yozing: doskaga chiqadi, talaffuzi aytiladi, tarjimasi va har bir so'zning ovozi ko'rsatiladi.</p>
+      </div>
+
+      <div class="board">
+        <div class="board-top">
+          <span>📋 DOSKA</span>
+          <button id="boardClear" type="button">Tozalash</button>
+        </div>
+        <div class="board-line" id="boardLine">Hello!</div>
+        <div class="board-sub" id="boardSub">Salom!</div>
+        <div class="wordtiles" id="wordTiles"></div>
+        <div class="boardsay">
+          <button class="btn primary" id="boardSay" type="button">🔊 Eshitish</button>
+          <button class="btn" id="boardSlow" type="button">🐢 Sekin</button>
+          <button class="btn" id="boardMic" type="button">🎤 Aytish</button>
+        </div>
+      </div>
+
+      <form class="boardform" id="boardForm">
+        <input id="boardInput" placeholder="Inglizcha so'z yoki gap yozing..." autocomplete="off">
+        <button class="btn primary" type="submit">Doskaga yozish</button>
+      </form>
+      <p class="hint" id="boardHint">Tayyor gaplardan birini tanlasangiz, darhol doskaga chiqadi.</p>
+
+      <div class="phrasecats" id="phraseCats"></div>
+      <div class="phrases" id="phrases"></div>
+    </section>
+
+    <!-- ================= Fizika lab ================= -->
+    <section id="fizikaMode" class="mode" hidden>
+      <div class="hero small">
+        <div class="badge">🔬 Amaliy tajribalar</div>
+        <h1>Fizika <span class="grad">laboratoriyasi</span></h1>
+        <p class="lead">Ustoz tajribani amalda ko'rsatadi. Slayderlarni o'zgartiring, tugmalarni bosing va natijani o'z ko'zingiz bilan ko'ring.</p>
+      </div>
+
+      <div class="expbar" id="expbar">
+        <button data-exp="lever" class="on" type="button">⚖️ Richag</button>
+        <button data-exp="pendulum" type="button">🕰 Mayatnik</button>
+        <button data-exp="density" type="button">🛁 Suzish</button>
+        <button data-exp="fall" type="button">🍎 Erkin tushish</button>
+      </div>
+
+      <div class="labpanel" id="labPanel"></div>
+
+      <div class="teacher">
+        <div class="tavatar">🧑‍🏫</div>
+        <div class="tbubble" id="teacherText"></div>
+        <button class="btn sm" id="teacherSay" type="button">🔊 Eshitish</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">Ovozli Ustoz • Mikrofon Chrome/Edge'da ishlaydi. Mikrofon bo'lmasa, yozib gaplashish mumkin. Onlayn rejim internetsiz ishlamaydi. AI kaliti faqat shu qurilmada saqlanadi.</footer>
+</div>
+
+<!-- ================= Kalit oynasi ================= -->
+<div class="modal" id="keyModal" hidden>
+  <div class="modal-card">
+    <button class="modal-x" id="keyClose" type="button">✕</button>
+    <h3>🔑 Gemini kaliti</h3>
+    <p class="muted">Kalit bilan ustoz cheksiz suhbatlashadi va har qanday gapni tushuntiradi. Bepul kalitni <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> dan oling. Kalit faqat shu qurilmada saqlanadi.</p>
+    <div class="keyrow">
+      <input id="keyInput" type="password" placeholder="AIza... (Gemini API kaliti)" autocomplete="off">
+      <button class="btn primary" id="keySave" type="button">Saqlash</button>
+      <button class="btn" id="keyClear" type="button">O'chirish</button>
+    </div>
+    <p class="kstate" id="keyState"></p>
+  </div>
+</div>
+
+<!-- ================= Mikrofon yordami ================= -->
+<div class="modal" id="micModal" hidden>
+  <div class="modal-card">
+    <button class="modal-x" id="micClose" type="button">✕</button>
+    <h3>🎤 Mikrofon yordami</h3>
+    <p class="micwhy" id="micWhy"></p>
+    <ol class="micsteps" id="micSteps"></ol>
+    <div class="microw">
+      <button class="btn primary" id="micRetry" type="button">🔄 Qayta tekshirish</button>
+      <button class="btn" id="micTypeBtn" type="button">⌨️ Yozib gaplashish</button>
+    </div>
+    <p class="muted" id="micState"></p>
+  </div>
+</div>
+
+<div id="toastBox" class="toast-box"></div>
+<script src="vendor/mqtt.min.js"></script>
+<script src="app.js?v=5"></script>
+</body>
+</html>

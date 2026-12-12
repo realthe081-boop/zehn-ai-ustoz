@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1020">
+<title>AI Ustoz — o'ynab o'rgan</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧑‍🏫</text></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <span class="logo">🧑‍🏫</span>
+      <div class="btxt"><b>AI Ustoz</b><small>O'ynab o'rgan</small></div>
+    </div>
+    <div class="topright">
+      <button class="kbtn" id="keyBtn">🔑 Kalit</button>
+    </div>
+  </header>
+
+  <!-- ===== Boshlanish (fan tanlash) ===== -->
+  <section id="landing">
+    <div class="hero">
+      <div class="badge">🎓 26 fan • hammasi bepul • AI ustoz</div>
+      <h1>Qaysi fandan <span class="grad">o'rganamiz?</span></h1>
+      <p class="lead">Matematika 1–7 sinf, informatika, rus tili, geometriya, musiqa, san'at, texnologiya, huquq, moliyaviy savodxonlik, internet xavfsizligi, tadbirkorlik, mantiq, tibbiyot asoslari va qishloq xo'jaligi ham bor. AI ustoz kalitsiz ham javob beradi. Vazifa yeching, o'yin o'ynang, video ko'ring va taymer bilan dars qiling.</p>
+    </div>
+    <div class="lockbanner" id="lockBanner" hidden>
+      <b>🔒 Dars davom etmoqda</b>
+      <span id="lockBannerMsg"></span>
+      <button class="btn primary sm" id="resumeBtn">Davom ettirish →</button>
+    </div>
+    <div class="subjects" id="subjects"></div>
+    <footer class="foot">AI Ustoz • Vazifalar va o'yinlar internetsiz ham ishlaydi. Ustoz kalitsiz ham javob beradi. To'liq AI suhbat va video uchun internet kerak.</footer>
+  </section>
+
+  <!-- ===== Ish maydoni ===== -->
+  <section id="workspace" hidden>
+    <div class="wshead">
+      <button class="back" id="backBtn">← Fanlar</button>
+      <div class="wstitle"><span id="wsIcon">🇬🇧</span><h2 id="wsName">Ingliz tili</h2></div>
+      <span class="wslock" id="wsLock" hidden>🔒</span>
+    </div>
+
+    <div class="tabs" id="tabs">
+      <button data-tab="task" class="active">🎯 Vazifalar</button>
+      <button data-tab="ai">🗣 AI ustoz</button>
+      <button data-tab="game">🎮 O'yinlar</button>
+      <button data-tab="video">🎬 Video</button>
+      <button data-tab="timer">⏱ Taymer</button>
+    </div>
+
+    <div class="panel" id="taskPanel"></div>
+    <div class="panel" id="aiPanel" hidden></div>
+    <div class="panel" id="gamePanel" hidden></div>
+    <div class="panel" id="videoPanel" hidden></div>
+    <div class="panel" id="timerPanel" hidden></div>
+  </section>
+</div>
+
+<!-- ===== Kalit oynasi ===== -->
+<div class="modal" id="keyModal" hidden>
+  <div class="modal-card">
+    <button class="modal-x" id="keyClose">✕</button>
+    <h3>🔑 Gemini kaliti</h3>
+    <p class="muted">AI ustoz ishlashi uchun bepul Gemini API kaliti kerak. Kalitni <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> dan oling. Kalit faqat shu qurilmada saqlanadi.</p>
+    <div class="keyrow">
+      <input id="keyInput" type="password" placeholder="AIza... (Gemini API kaliti)" autocomplete="off">
+      <button class="btn primary" id="keySave">Saqlash</button>
+      <button class="btn" id="keyClear">O'chirish</button>
+    </div>
+    <p class="kstate" id="keyState"></p>
+  </div>
+</div>
+
+<div id="toastBox" class="toast-box"></div>
+<script src="app.js"></script>
+</body>
+</html>

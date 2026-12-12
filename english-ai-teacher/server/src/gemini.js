@@ -1,0 +1,190 @@
+/* Server-only Gemini client. The API key never leaves this process. */
+
+const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
+
+// Used only if model discovery is unreachable. Discovery (ListModels) is the
+// primary source so we never depend on a model name that may have been retired.
+const LAST_RESORT_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash'
+];
+
+let discovery = { at: 0, models: [], error: '' };
+let lastUsedModel = '';
+
+export function geminiConfigured() {
+  return Boolean((process.env.GEMINI_API_KEY || '').trim());
+}
+
+function key() {
+  return (process.env.GEMINI_API_KEY || '').trim();
+}
+
+async function fetchJson(url, options = {}, timeoutMs = 25000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: ctrl.signal });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch { /* keep raw */ }
+    if (!res.ok) {
+      const msg = data?.error?.message || text.slice(0, 300) || `HTTP ${res.status}`;
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      const err = new Error('Gemini request timed out');
+      err.code = 'timeout';
+      throw err;
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function rankModel(name) {
+  const n = name.toLowerCase();
+  if (n === 'gemini-2.5-flash') return 1;
+  if (n === 'gemini-2.5-flash-lite') return 2;
+  if (n === 'gemini-2.0-flash') return 3;
+  if (n === 'gemini-2.0-flash-lite') return 4;
+  if (n === 'gemini-flash-latest') return 5;
+  if (n.startsWith('gemini-2.5-pro')) return 6;
+  if (n.startsWith('gemini-2.0-pro')) return 7;
+  if (n.startsWith('gemini-1.5-flash')) return 8;
+  if (n.startsWith('gemini-1.5-pro')) return 9;
+  if (n.startsWith('gemini')) return 20;
+  return 99;
+}
+
+export async function listModels(force = false) {
+  if (!geminiConfigured()) return [];
+  if (!force && discovery.models.length && Date.now() - discovery.at < 10 * 60 * 1000) {
+    return discovery.models;
+  }
+  try {
+    const data = await fetchJson(`${API_BASE}/models?key=${encodeURIComponent(key())}&pageSize=100`);
+    const models = (data?.models || [])
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => String(m.name || '').replace(/^models\//, ''))
+      .filter(Boolean)
+      .sort((a, b) => rankModel(a) - rankModel(b));
+    discovery = { at: Date.now(), models, error: '' };
+    return models;
+  } catch (e) {
+    discovery = { at: Date.now(), models: [], error: e.message || 'model discovery failed' };
+    return [];
+  }
+}
+
+async function modelCandidates() {
+  const out = [];
+  const envModel = (process.env.GEMINI_MODEL || '').trim();
+  if (envModel) out.push(envModel);
+  const found = await listModels();
+  for (const m of found) if (!out.includes(m)) out.push(m);
+  for (const m of LAST_RESORT_MODELS) if (!out.includes(m)) out.push(m);
+  return out.slice(0, 4);
+}
+
+function mapRole(role) {
+  if (role === 'assistant' || role === 'model' || role === 'ai') return 'model';
+  return 'user';
+}
+
+export async function geminiText({ system = '', messages = [], temperature = 0.7, maxTokens = 1200, timeoutMs = 25000 } = {}) {
+  if (!geminiConfigured()) {
+    const err = new Error('GEMINI_API_KEY is not configured on the server');
+    err.code = 'no_key';
+    throw err;
+  }
+  const contents = messages
+    .filter(m => m && m.text)
+    .map(m => ({ role: mapRole(m.role), parts: [{ text: String(m.text) }] }));
+  if (!contents.length) contents.push({ role: 'user', parts: [{ text: 'Hello!' }] });
+
+  const body = {
+    contents,
+    generationConfig: { temperature, maxOutputTokens: maxTokens }
+  };
+  if (system) body.systemInstruction = { parts: [{ text: system }] };
+
+  const candidates = await modelCandidates();
+  let lastErr = null;
+  for (const model of candidates) {
+    try {
+      const data = await fetchJson(
+        `${API_BASE}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key())}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+        timeoutMs
+      );
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const text = parts.map(p => p?.text || '').join('').trim();
+      if (!text) {
+        const blocked = data?.promptFeedback?.blockReason;
+        const err = new Error(blocked ? `Response blocked: ${blocked}` : 'Empty response from Gemini');
+        err.code = 'empty';
+        throw err;
+      }
+      lastUsedModel = model;
+      return { text, model };
+    } catch (e) {
+      lastErr = e;
+      if (e.status === 404) continue; // model retired/unavailable — try next
+      if (e.code === 'timeout') continue;
+      throw e;
+    }
+  }
+  const err = new Error(lastErr?.message || 'No available Gemini model answered');
+  err.code = lastErr?.code || 'unavailable';
+  throw err;
+}
+
+function stripFences(text) {
+  return String(text || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/```$/i, '')
+    .trim();
+}
+
+export async function geminiJson({ system = '', messages = [], temperature = 0.5, maxTokens = 1600, timeoutMs = 25000 } = {}) {
+  const { text, model } = await geminiText({
+    system: `${system}\n\nReturn ONLY valid JSON. No markdown fences, no commentary.`,
+    messages,
+    temperature,
+    maxTokens,
+    timeoutMs
+  });
+  const raw = stripFences(text);
+  try {
+    return { data: JSON.parse(raw), model, raw };
+  } catch {
+    const start = raw.indexOf('{');
+    const end = raw.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try { return { data: JSON.parse(raw.slice(start, end + 1)), model, raw }; } catch { /* fall through */ }
+    }
+    const err = new Error('Gemini returned text that was not valid JSON');
+    err.code = 'bad_json';
+    err.raw = raw.slice(0, 500);
+    throw err;
+  }
+}
+
+export function aiStatus() {
+  const envModel = (process.env.GEMINI_MODEL || '').trim();
+  return {
+    configured: geminiConfigured(),
+    envModel: envModel || null,
+    discovered: discovery.models.slice(0, 8),
+    discoveryError: discovery.error || null,
+    lastUsedModel: lastUsedModel || null
+  };
+}
