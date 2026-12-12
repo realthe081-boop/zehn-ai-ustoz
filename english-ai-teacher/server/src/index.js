@@ -56,7 +56,7 @@ class HttpError extends Error {
 
 // Per-user hourly budget for AI calls (in-memory; resets on restart).
 const aiUsage = new Map();
-const GEMINI_KEY_RE = /^[A-Za-z0-9_-]{20,200}$/;
+const GEMINI_KEY_RE = /^[A-Za-z0-9._-]{20,200}$/;
 
 // A user may bring their own Gemini key from Settings. It is scoped to this
 // request only: never stored, logged or echoed back.
@@ -147,7 +147,7 @@ app.post('/api/ai/test', requireAuth, aiLimit, async (req, res, next) => {
     const { text, model } = await geminiText({
       system: 'You are a helpful assistant. Answer in one short sentence.',
       messages: [{ role: 'user', text: clean(req.body?.prompt, 300) || 'Say hello to an English student in one sentence.' }],
-      maxTokens: 120,
+      maxTokens: 300,
       timeoutMs: 20000
     });
     res.json({ ok: true, model, latencyMs: Date.now() - started, reply: text, engine: 'gemini' });

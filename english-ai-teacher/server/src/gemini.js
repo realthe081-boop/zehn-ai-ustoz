@@ -7,10 +7,14 @@ const API_BASE = 'https://generativelanguage.googleapis.com/v1beta';
 // Used only if model discovery is unreachable. Discovery (ListModels) is the
 // primary source so we never depend on a model name that may have been retired.
 const LAST_RESORT_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-1.5-flash'
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest',
+  'gemini-3.5-flash'
 ];
+
+// Text chat only: skip image, audio/TTS, transcription, embeddings and
+// research/agent models that ListModels also reports.
+const NON_CHAT_MODEL = /embedding|aqa|imagen|veo|tts|native-audio|image|transcribe|lyria|computer-use|robotics|deep-research|antigravity|omni|nano-banana|gemma/;
 
 // Optional per-request key (user's own key entered in Settings). It lives only
 // for the duration of that request and is never stored or logged.
@@ -66,19 +70,22 @@ async function fetchJson(url, options = {}, timeoutMs = 25000) {
   }
 }
 
+// Higher is better. flash-lite answers in ~0.5s while the newest flash / pro
+// models can spend 20-30s thinking or return 503 under load — unacceptable for
+// a chat tutor, so the fast family is preferred at similar versions.
 function rankModel(name) {
   const n = name.toLowerCase();
-  if (n === 'gemini-2.5-flash') return 1;
-  if (n === 'gemini-2.5-flash-lite') return 2;
-  if (n === 'gemini-2.0-flash') return 3;
-  if (n === 'gemini-2.0-flash-lite') return 4;
-  if (n === 'gemini-flash-latest') return 5;
-  if (n.startsWith('gemini-2.5-pro')) return 6;
-  if (n.startsWith('gemini-2.0-pro')) return 7;
-  if (n.startsWith('gemini-1.5-flash')) return 8;
-  if (n.startsWith('gemini-1.5-pro')) return 9;
-  if (n.startsWith('gemini')) return 20;
-  return 99;
+  if (!/^gemini-/.test(n) || !/(flash|pro)/.test(n)) return 0;
+  const version = parseFloat((n.match(/^gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+  const base = (version || 3.2) * 20; // rolling aliases (gemini-flash-latest) rank near 3.2
+  let tier = 5;
+  if (/-flash-lite/.test(n)) tier = 60;
+  else if (/-flash/.test(n)) tier = 50;
+  else if (/-pro/.test(n)) tier = 10;
+  let score = base + tier;
+  if (/latest$/.test(n)) score += 3;
+  if (/preview|exp|customtools/.test(n)) score -= 40;
+  return score;
 }
 
 export async function listModels(force = false) {
@@ -93,8 +100,8 @@ export async function listModels(force = false) {
     const models = (data?.models || [])
       .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
       .map(m => String(m.name || '').replace(/^models\//, ''))
-      .filter(Boolean)
-      .sort((a, b) => rankModel(a) - rankModel(b));
+      .filter(n => n && /^gemini-/.test(n) && !NON_CHAT_MODEL.test(n))
+      .sort((a, b) => rankModel(b) - rankModel(a));
     discoveryByKey.set(currentKey, { at: Date.now(), models, error: '', status: 0 });
     trimDiscoveryCache();
     return models;
@@ -112,7 +119,7 @@ async function modelCandidates() {
   const found = await listModels();
   for (const m of found) if (!out.includes(m)) out.push(m);
   for (const m of LAST_RESORT_MODELS) if (!out.includes(m)) out.push(m);
-  return out.slice(0, 4);
+  return out.slice(0, 6);
 }
 
 function mapRole(role) {
@@ -158,8 +165,11 @@ export async function geminiText({ system = '', messages = [], temperature = 0.7
       return { text, model };
     } catch (e) {
       lastErr = e;
-      if (e.status === 404) continue; // model retired/unavailable — try next
-      if (e.code === 'timeout') continue;
+      // Retired models (404), per-model quota (429), unsupported parameters
+      // (400), thinking models that returned no text, and timeouts are all
+      // model-specific — try the next candidate. Auth errors (401/403) stop.
+      if (e.status === 404 || e.status === 429 || e.status === 400) continue;
+      if (e.code === 'timeout' || e.code === 'empty') continue;
       throw e;
     }
   }

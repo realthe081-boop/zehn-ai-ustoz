@@ -187,7 +187,7 @@ export default function Settings() {
             <input
               type="password"
               className="input flex-1"
-              placeholder="AIza... (Gemini API kaliti)"
+              placeholder="Gemini API kaliti (AIza... yoki AQ...)"
               autoComplete="off"
               value={keyInput}
               onChange={e => setKeyInput(e.target.value)}
